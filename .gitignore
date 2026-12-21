@@ -1,0 +1,4 @@
+.venv/
+__pycache__/
+.claude/skills/lab10-collect/
+lab10-upload/

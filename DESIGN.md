@@ -1,0 +1,15 @@
+# Halvorsen Junction
+
+**The world.** A small train station at rush hour: entrance, ticket hall, concourse, two platforms, a cafe, lost property and the office with the PA microphone. Trains run on a timetable written in plain code. Passengers arrive, buy tickets, grab coffee, board and leave forever, taking everything they saw with them. The staff are Ines the station master, Bea at the cafe, Rafi at the ticket machine, and Tomas the cleaner, who carries any unattended bag to lost property. A pigeon wanders around, also plain code. At the start a red suitcase is left behind in the cafe. Later an impostor (an agent) arrives and claims it, with a story that is only partly true.
+
+**The person** is a detective inside the station while it runs. They walk room to room, question only whoever is in the same room, pick things up, and can take over the PA, but only from the office. The PA reaches everyone, including the person they are hunting. Witnesses keep leaving on trains, so the detective races the timetable: a train can carry away the one person who saw something. Unplanned moments come from the player, for example announcing "the red suitcase is ticking".
+
+**Time and cost.** The world runs in real time, one game minute every 2 seconds. Everything routine is code: trains, walking, buying tickets. Agents (Haiku) wake only when something is aimed at them: a question, an unattended bag, a PA announcement, or something odd they perceive. They never wake every turn. A d3 model makes small choices, such as a passenger fetching the bag or boarding the train. Only uncertain cases escalate to Haiku, at most 2 or 3 calls at once. Each wake logs its time, tokens and cost.
+
+**Who perceives what.** You see what happens in your own room. Trains are also heard next door. PA announcements reach everyone. Speech reaches the room: the person spoken to was *told*, and everyone else there *overheard*. Every memory records how it was perceived, so witnesses really disagree. Bea saw Lind put the bag down, while Tomas only knows he found it. Passengers who leave on a train take their memories with them.
+
+**Who decides what is true.** The code. Every action is a tool (move, take, drop, say, announce, hand_over) that the world checks and can refuse: walking to a room that isn't next door, taking something that isn't there, using the PA outside the office. Facts like the bag's owner and the timetable live only in world state. An agent can say anything, but it can only do what its tools allow.
+
+**Memory.** Each inhabitant keeps a capped list of what it perceived, newest first. When the list fills, Haiku compresses it into a short shift summary, and what the summary leaves out is gone. Agents are told their memory can be wrong, so they answer from it, not from the truth.
+
+**Trust.** Everything one agent hears from another is hearsay. The impostor's whole job is to talk Tomas into handing over a bag that isn't theirs. Tomas's rule (hand bags over only on proof) is enforced in code by the `hand_over` tool, so persuasion can bend his story but not his rule. Can the detective trace the false claim back through who told whom?
