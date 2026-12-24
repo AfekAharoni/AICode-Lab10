@@ -77,6 +77,7 @@ class World:
         self.log = RunLog(log_dir)
         self.lock = threading.RLock()  # agents and the browser act from other threads
         self.closed = False
+        self.arrivals = []  # (turn, function that makes an inhabitant): people who turn up later
         self.brain = None  # runs the SDK agents, if there are any (agents.Brain)
         self.people = {}  # name -> Inhabitant (insertion order = acting order)
         self.items = {}  # name -> {"at": place or None, "holder": name or None, "owner": name or None,
@@ -216,6 +217,21 @@ class World:
             how = "told" if (p.name in to or not to) else "overheard"
             self.perceive(p, f'{speaker} said "{words}"', how, speaker)
 
+    def converse(self, speaker, name, words):
+        """Say something to one person here. A scripted person answers at once; an agent answers after thinking."""
+        me, target = self.people[speaker], self.find(name) if name else None
+        if not target or target is me or target.location != me.location:
+            others = ", ".join(p.name for p in self.here(me.location, exclude=(speaker,)))
+            return False, f"{name or 'that person'} is not here (here now: {others or 'nobody'})"
+        if not words:
+            return False, "say what?"
+        answer = None if target.kind in ("agent", "person") else target.answer(self, speaker, words)
+        self.say(speaker, words, to=[target.name])
+        if answer is None:
+            return True, f"{target.name} thinks about it" if target.kind == "agent" else f"{target.name} has heard you and may answer"
+        self.say(target.name, answer, to=[speaker])
+        return True, f"{target.name} answers: {answer}"
+
     def announce(self, speaker, words):
         text = f'PA ({speaker}): "{words}"'
         self.record("message", speaker, text, to=["everyone"], channel="pa", overheard_by=[], words=words,
@@ -293,6 +309,10 @@ class World:
                 p.step(self)
         from inhabitants import maybe_spawn_passenger
         maybe_spawn_passenger(self)
+        for turn, make in list(self.arrivals):
+            if self.turn >= turn:
+                self.arrivals.remove((turn, make))
+                self.add(make())
 
     def _step_trains(self):
         for tr in self.trains:

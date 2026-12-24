@@ -421,11 +421,11 @@ function drawCard(me) {
     chosen + m.length + (m[0] ? m[0].clock + m[0].text : ""));
 }
 function drawMind(p, info) { // an agent's last call: what it thought, did and cost, with the prompt one click away
-  if (p.kind !== "agent") return fill($("mind"), () => [], "");
+  if (p.kind !== "agent" || eyes) return fill($("mind"), () => [], "");
   if (!info) return;
   const c = info.last_call;
   fill($("mind"), () => {
-    if (!c) return [el("p", "cost", "Thinks with Haiku when you speak to them. No calls yet.")];
+    if (!c) return [el("p", "cost", "Thinks with Haiku when something concerns them. No calls yet.")];
     const out = c.actions.map(a => el("p", "", a)), more = (label, text) => { const d = el("details"); d.append(el("summary", "", label), el("pre", "", text)); return d; };
     out.push(el("p", "cost", `Last call at ${c.clock}: ${c.seconds} s, ${c.cost_usd == null ? "cost unknown" : "$" + c.cost_usd.toFixed(5)}. This run: ${info.calls} call${info.calls === 1 ? "" : "s"}, $${info.total_usd.toFixed(5)}.`));
     return [...out, more("What they thought", c.thoughts.join("\n\n") || "Nothing they put into words."), more("The prompt they were given", c.prompt)];

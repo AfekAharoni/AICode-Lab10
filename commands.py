@@ -60,14 +60,10 @@ def handle(w, line, ui=None):
             ok, result = False, f"{target.name} is not here (they are in the {pretty(target.location)})"
         elif not question:
             ok, result = False, f"ask {target.name} what?"
-        elif target.kind == "agent":  # hearing the question wakes it; the answer comes when it has thought
-            w.say(w.PERSON, question, to=[target.name])
-            result = f"{target.name} thinks about it"
         else:
-            ans = target.answer(w, w.PERSON, question)
-            w.say(w.PERSON, question, to=[target.name])
-            w.say(target.name, ans, to=[w.PERSON])
-            result = f"{target.name} answers"
+            ok, result = w.converse(w.PERSON, target.name, question)
+            if ok and target.kind != "agent":
+                result = f"{target.name} answers"
     elif cmd == "greet":  # they stop for a few turns, so they don't walk off while you type
         target = w.find(rest) if rest else None
         if not target or target.name == w.PERSON or target.location != me.location:

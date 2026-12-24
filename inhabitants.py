@@ -161,10 +161,11 @@ def populate(w):
                         ["office", "concourse", "platform_1", "concourse", "platform_2", "concourse"]))
     w.add(Inhabitant("Rafi", "ticket clerk", "ticket_hall"))
     w.add(CafeOwner("Bea", "cafe owner", "cafe"))
-    from agents import AgentCleaner, Brain
+    from agents import AgentCleaner, Brain, Swindler
     w.brain = Brain()
     w.add(AgentCleaner("Tomas", "cleaner", "concourse", w.brain))
     w.add(Pigeon("pigeon", "pigeon", "concourse"))
+    w.arrivals.append((6, lambda: Swindler("Corvin", "traveller", "entrance", w.brain)))
     # The seed of a mystery: Mr. Lind leaves his red suitcase in the cafe and catches his train without it.
     lind = Passenger("Lind", "ticket_hall", "Saltmere", forgets="red suitcase")
     w.add(lind)
