@@ -76,7 +76,8 @@ class World:
         self.people = {}  # name -> Inhabitant (insertion order = acting order)
         self.items = {}  # name -> {"at": place or None, "holder": name or None, "owner": name or None}
         self.trains = self._make_schedule()
-        self.feed = deque(maxlen=300)  # what the UI shows: {"clock","kind","who","text","mine"}
+        self.feed = deque(maxlen=300)  # what the UI shows: {"id","clock","kind","who","text","mine",...}
+        self._feed_id = 0
         self.departed = []  # passengers who left on a train
 
     # ----- time ---------------------------------------------------------------------------------
@@ -113,12 +114,18 @@ class World:
     def record(self, kind, who, text, feed=True, mine=False, **fields):
         entry = self.log.write(turn=self.turn, clock=self.clock, kind=kind, who=who, text=text, **fields)
         if feed:
-            self.feed.append({"clock": self.clock, "kind": kind, "who": who, "text": text, "mine": mine})
+            extra = {k: fields[k] for k in ("cause", "words", "channel") if k in fields}
+            self._show(kind, who, text, mine, **extra)
         return entry
+
+    def _show(self, kind, who, text, mine, **extra):
+        self._feed_id += 1
+        self.feed.append({"id": self._feed_id, "clock": self.clock, "kind": kind, "who": who, "text": text,
+                          "mine": mine, **extra})
 
     def reply(self, text):
         """A line shown to the person (result of a command); not a world event."""
-        self.feed.append({"clock": self.clock, "kind": "reply", "who": self.PERSON, "text": text, "mine": True})
+        self._show("reply", self.PERSON, text, True)
 
     # ----- people and things --------------------------------------------------------------------
     def add(self, inh, why="arrives"):

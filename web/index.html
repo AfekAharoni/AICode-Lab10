@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halvorsen Junction</title>
+<style>
+/* Railway signage: bottle green, enamel white, signal yellow for you. Red belongs to the suitcase alone. */
+:root {
+  --ground: #cfd9d4; --room: #f4f7f5; --wall: #17382f; --ink: #17241f; --soft: #51635b;
+  --line: #b3c1ba; --you: #ffc914; --staff: #1f6b55; --guest: #4a6488; --case: #d3222a;
+  --board: #101715; --amber: #ffb938;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 360px;
+  background: var(--ground); color: var(--ink);
+  font: 15px/1.45 Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1.5px solid var(--wall); background: var(--room); border-radius: 4px; padding: 6px 12px; }
+button:hover:not(:disabled) { background: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--you); outline-offset: 1px; }
+
+header { grid-column: 1 / -1; background: var(--wall); color: #fff; display: flex; align-items: center; gap: 16px; padding: 8px 18px; }
+header h1 { font-size: 20px; margin: 0; font-weight: 600; white-space: nowrap; }
+#clock { font-size: 24px; font-variant-numeric: tabular-nums; }
+#pa { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; color: var(--you); opacity: 0; transition: opacity .3s; line-height: 1.25; }
+#pa.on { opacity: 1; }
+header .controls { display: flex; gap: 8px; }
+header button, header select { background: transparent; color: #fff; border: 1.5px solid #ffffff66; border-radius: 4px; padding: 5px 10px; white-space: nowrap; }
+header button:hover:not(:disabled) { background: #ffffff22; }
+header option { color: var(--ink); }
+
+main { display: flex; flex-direction: column; padding: 14px 8px 14px 18px; gap: 10px; min-height: 0; }
+#plan { flex: 1; min-height: 0; width: 100%; }
+.room rect { fill: var(--room); stroke: var(--wall); stroke-width: 4; transition: fill .3s; }
+.room text { font-size: 17px; fill: var(--soft); }
+.room.mine rect { fill: #fff6d3; }
+.room.mine text { fill: var(--ink); }
+.room.next { cursor: pointer; }
+.room.next:hover rect, .room.next:focus-visible rect { fill: #fff; stroke: var(--you); }
+.room.next:focus { outline: none; }
+.room .walk { font-size: 14px; opacity: 0; fill: var(--ink); }
+.room.next:hover .walk, .room.next:focus-visible .walk { opacity: 1; }
+.eyes .room:not(.mine) rect { fill: #a9b8b1; }
+.eyes .elsewhere { opacity: 0; pointer-events: none; }
+.track { stroke: #7f9088; }
+.door { stroke: var(--room); stroke-width: 7; pointer-events: none; }
+.decor { pointer-events: none; fill: none; stroke: #9fb0a8; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.train { transition: transform 1.3s cubic-bezier(.2, .7, .3, 1); }
+.token { cursor: pointer; transition: opacity .3s; }
+.token circle { fill: var(--guest); stroke: #fff; stroke-width: 2; }
+.token.staff circle { fill: var(--staff); }
+.token.you circle { fill: var(--you); stroke: var(--ink); }
+.token.sel circle { stroke: var(--ink); stroke-width: 4; }
+.token .initial { font-size: 16px; fill: #fff; text-anchor: middle; }
+.token.you .initial { fill: var(--ink); }
+.token .name { font-size: 14px; fill: var(--ink); text-anchor: middle; }
+.token:focus { outline: none; }
+.token:focus-visible circle { stroke: var(--you); stroke-width: 5; }
+.bubble { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; pointer-events: none; }
+.bubble div {
+  background: var(--ink); color: #fff; font-size: 14px; line-height: 1.3; padding: 6px 10px; border-radius: 8px;
+  max-width: 100%; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+#act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#talk { flex: 1; display: flex; gap: 8px; min-width: 320px; }
+#talk select, #talk input { border: 1.5px solid var(--wall); border-radius: 4px; padding: 8px 10px; background: #fff; }
+#talk input { flex: 1; min-width: 0; }
+#talk button { background: var(--wall); color: #fff; padding: 8px 18px; }
+#talk button:hover { background: #24574a; }
+#status { min-height: 22px; color: var(--soft); }
+#status.no { color: #8a1219; }
+
+aside { padding: 14px 18px 14px 8px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+h2 { font-size: 16px; margin: 0; font-weight: 600; }
+#board { background: var(--board); color: var(--amber); border-radius: 4px; padding: 10px 14px; }
+#board table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#board td { padding: 3px 0; } #board td:last-child { text-align: right; }
+#board .boarding { color: #fff; }
+.panel { background: var(--room); border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; min-height: 0; }
+.panel > .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.panel .top button { padding: 3px 9px; font-size: 14px; }
+#card { max-height: 48%; flex-shrink: 0; } #card[hidden] { display: none; }
+#card p { margin: 0 0 8px; color: var(--soft); }
+#story { flex: 1; }
+.scroll { overflow-y: auto; margin: 0; padding: 0; list-style: none; min-height: 0; }
+.scroll li { padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.scroll li:first-child { border-top: 0; }
+.scroll .t { color: var(--soft); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.scroll .how { color: var(--staff); }
+.scroll .pa { color: var(--soft); }
+#over { position: fixed; inset: 0; background: #17382fd9; color: #fff; display: grid; place-content: center; text-align: center; padding: 24px; }
+#over[hidden] { display: none; } #over h2 { font-size: 30px; } #over p { overflow-wrap: anywhere; }
+
+@media (max-width: 960px) {
+  body { height: auto; display: block; }
+  header { flex-wrap: wrap; } header .controls { flex-wrap: wrap; } #pa { order: 9; flex-basis: 100%; }
+  main, aside { padding: 12px; } #plan { height: auto; } #story .scroll { max-height: 50vh; } #card { max-height: none; }
+  #card .scroll { max-height: 40vh; }
+}
+@media (prefers-reduced-motion: reduce) { .train { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Halvorsen Junction</h1>
+  <span id="clock">--:--</span>
+  <div id="pa" role="status"></div>
+  <div class="controls">
+    <button id="view" aria-pressed="false" title="Show only what the detective can perceive">See as detective</button>
+    <select id="speed" aria-label="Speed">
+      <option value="4">Slow</option><option value="2">Normal</option><option value="1">Fast</option>
+    </select>
+    <button id="pause">Pause</button>
+    <button id="end">End run</button>
+  </div>
+</header>
+
+<main>
+  <svg id="plan" viewBox="0 0 1200 720" role="group" aria-label="Floor plan of the station"></svg>
+  <div id="status" role="status">You are the detective. Click a room next to you to walk there, or a person to see what they know.</div>
+  <div id="act">
+    <form id="talk">
+      <select id="to" aria-label="Speak to"></select>
+      <input id="words" autocomplete="off" maxlength="400" aria-label="What to say">
+      <button>Speak</button>
+    </form>
+    <span id="things"></span>
+  </div>
+</main>
+
+<aside>
+  <section id="board" aria-label="Departures"><table><tbody></tbody></table></section>
+  <section id="card" class="panel" hidden>
+    <div class="top"><h2></h2><button id="close">Close</button></div>
+    <p></p>
+    <ul class="scroll"></ul>
+  </section>
+  <section id="story" class="panel">
+    <div class="top"><h2>What happened</h2><button id="all" aria-pressed="false">Show everything</button></div>
+    <ul class="scroll"></ul>
+  </section>
+</aside>
+<div id="over" hidden><h2></h2><p></p></div>
+
+<script>
+const $ = id => document.getElementById(id), plan = $("plan");
+const ROOMS = { // x, y, width, height on the plan
+  platform_1: [20, 80, 1160, 105], platform_2: [20, 535, 1160, 105],
+  entrance: [20, 195, 180, 330], ticket_hall: [210, 195, 220, 330], concourse: [440, 195, 410, 330],
+  cafe: [860, 195, 320, 104], lost_property: [860, 308, 320, 104], office: [860, 421, 320, 104],
+};
+const DOORS = { // the point you pass through between two rooms
+  "entrance|ticket_hall": [205, 360], "concourse|ticket_hall": [435, 360], "concourse|platform_1": [645, 190],
+  "concourse|platform_2": [645, 530], "cafe|concourse": [855, 247], "concourse|lost_property": [855, 360],
+  "concourse|office": [855, 473],
+};
+const STAFF = ["Ines", "Rafi", "Bea", "Tomas"];
+const ROUTINE = ["move", "routine", "schedule"];
+const pretty = s => s.replaceAll("_", " ");
+const title = s => pretty(s)[0].toUpperCase() + pretty(s).slice(1);
+
+function svg(tag, attrs = {}, parent, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.append(e);
+  return e;
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function pressable(e, fn) {
+  e.addEventListener("click", fn);
+  e.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); fn(); } });
+}
+function suitcase(parent, x, y, s = 1) {
+  const g = svg("g", { transform: `translate(${x} ${y}) scale(${s})` }, parent);
+  svg("path", { d: "M-6-9v-5h12v5", fill: "none", stroke: "#7d1015", "stroke-width": 3 }, g);
+  svg("rect", { x: -15, y: -10, width: 30, height: 21, rx: 3, fill: "var(--case)", stroke: "#7d1015", "stroke-width": 1.5 }, g);
+  svg("path", { d: "M-8-10v21M8-10v21", stroke: "#7d1015", "stroke-width": 2 }, g);
+  return g;
+}
+
+// ----- the fixed floor plan -----
+for (const y of [38, 58, 662, 682]) svg("line", { class: "track", x1: 0, x2: 1200, y1: y, y2: y, "stroke-width": 4 }, plan);
+for (const y of [48, 672]) svg("line", { class: "track", x1: 0, x2: 1200, y1: y, y2: y, "stroke-width": 34, "stroke-dasharray": "6 20", opacity: .35 }, plan);
+const roomEls = {}, trainEls = {};
+for (const [name, [x, y, w, h]] of Object.entries(ROOMS)) {
+  const g = roomEls[name] = svg("g", { class: "room" }, plan);
+  svg("rect", { x, y, width: w, height: h, rx: 3 }, g);
+  svg("text", { x: x + 12, y: y + 27 }, g, title(name));
+  svg("text", { class: "walk", x: x + w - 12, y: y + 27, "text-anchor": "end" }, g, "Walk here");
+  if (name.startsWith("platform")) {
+    const ly = name === "platform_1" ? y + 6 : y + h - 6;
+    svg("line", { x1: x + 4, x2: x + w - 4, y1: ly, y2: ly, stroke: "var(--you)", "stroke-width": 4 }, g);
+    const t = trainEls[name] = svg("g", { class: "train" }, plan), ty = name === "platform_1" ? 22 : 646;
+    for (let i = 0; i < 4; i++) {
+      svg("rect", { x: 130 + i * 240, y: ty, width: 232, height: 52, rx: i === 3 ? 14 : 6, fill: "var(--wall)" }, t);
+      for (let j = 0; j < 5; j++) svg("rect", { x: 146 + i * 240 + j * 42, y: ty + 12, width: 30, height: 18, rx: 3, fill: "#ffe9a3" }, t);
+    }
+    t.style.transform = "translateX(-1300px)";
+  }
+  pressable(g, () => g.classList.contains("next") && send("go " + name));
+}
+for (const [x, y] of Object.values(DOORS)) {
+  const flat = y === 190 || y === 530;
+  svg("line", { class: "door", x1: x - (flat ? 28 : 0), x2: x + (flat ? 28 : 0), y1: y - (flat ? 0 : 24), y2: y + (flat ? 0 : 24), "stroke-width": 14, style: "stroke-width:14" }, plan);
+}
+// Furniture, in outline: glass doors, ticket machine and clock, benches, cafe counter, shelves, desk and microphone.
+const decor = svg("g", { class: "decor" }, plan);
+svg("path", { d: "M34 330v110M42 330v50M42 390v50" }, decor);
+svg("path", { d: "M226 440h44v70h-44zM234 450h28v18h-28zM238 484h20M320 500h96M328 500v12M408 500v12M320 488h96" }, decor);
+svg("circle", { cx: 366, cy: 440, r: 30, fill: "#fff" }, decor);
+const hands = ["hour", "minute"].map((k, i) => svg("line", { x1: 366, y1: 440, x2: 366, y2: i ? 416 : 424, stroke: "var(--ink)", "stroke-width": i ? 2.5 : 4 }, decor));
+for (const x of [470, 710]) svg("path", { d: `M${x} 490h110M${x} 502h110M${x + 8} 502v10M${x + 102} 502v10` }, decor);
+for (const y of [166, 554]) for (const x of [820, 980]) svg("path", { d: `M${x} ${y}h110` }, decor);
+svg("path", { d: "M1050 210v62h50M1064 210v48h36" }, decor);
+for (const x of [1090, 1120, 1150]) svg("circle", { cx: x, cy: 236, r: 7 }, decor);
+svg("path", { d: "M1040 346h126M1040 378h90M1052 346v-14h16v14M1090 346l8-16 8 16M1130 346v-10h22v10M1056 378v-12h24v12" }, decor);
+svg("path", { d: "M1050 490h110M1058 490v24M1152 490v24M1100 490v-14l12-10" }, decor);
+svg("circle", { cx: 1117, cy: 462, r: 6 }, decor);
+const itemLayer = svg("g", {}, plan), tokenLayer = svg("g", {}, plan), bubbleLayer = svg("g", {}, plan);
+
+// ----- people -----
+const tokens = {}; // name -> {g, at, slot, pos}
+function place(room, slot) {
+  const [x, y, w, h] = ROOMS[room], tall = h > 200;
+  const cols = Math.floor((w - 20) / 66), rows = tall ? 3 : 1, n = cols * rows, k = slot % n, over = Math.floor(slot / n) * 14;
+  return [x + 44 + (k % cols) * 66 + over, y + (tall ? 70 : 56) + Math.floor(k / cols) * 66 + over];
+}
+function freeSlot(room) {
+  const used = Object.values(tokens).filter(t => t.at === room).map(t => t.slot);
+  let s = 0; while (used.includes(s)) s++;
+  return s;
+}
+const css = ([x, y]) => `translate(${x}px, ${y}px)`;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function drawPerson(p, me) {
+  let t = tokens[p.name];
+  if (!t) {
+    const g = svg("g", { class: "token", tabindex: 0, role: "button", "aria-label": `${p.name}, ${p.role}` }, tokenLayer);
+    t = tokens[p.name] = { g, at: null, slot: 0, pos: null };
+    if (p.kind === "code") {
+      svg("ellipse", { cx: 0, cy: 2, rx: 12, ry: 8, fill: "#77848f" }, g);
+      svg("circle", { cx: 10, cy: -7, r: 5, style: "fill:#5b6873;stroke:none" }, g);
+      svg("path", { d: "M14-8l6 2-6 2zM-10 1l-9-3 3 8z", fill: "#5b6873" }, g);
+    } else {
+      svg("circle", { r: 17 }, g);
+      svg("text", { class: "initial", y: 6 }, g, p.name[0]);
+    }
+    svg("text", { class: "name", y: p.kind === "code" ? 26 : 33 }, g, p.name === me ? "You" : p.name);
+    t.hold = svg("g", {}, g);
+    if (p.name === me) g.classList.add("you");
+    if (STAFF.includes(p.name)) g.classList.add("staff");
+    pressable(g, () => pick(p.name));
+  }
+  if (t.at !== p.at) {
+    const from = t.pos, door = DOORS[[t.at, p.at].sort().join("|")];
+    t.at = null; t.slot = freeSlot(p.at); t.at = p.at; t.pos = place(p.at, t.slot);
+    t.g.style.transform = css(t.pos);
+    if (from && !calm.matches) t.g.animate((door ? [from, door, t.pos] : [from, t.pos]).map(q => ({ transform: css(q) })), { duration: 900, easing: "ease-in-out" });
+  }
+  t.hold.replaceChildren();
+  p.holding.forEach((_, i) => suitcase(t.hold, 20 + i * 8, 12, .62));
+}
+function bubble(name, words) {
+  const t = tokens[name];
+  if (!t || (eyes && t.g.classList.contains("elsewhere"))) return;
+  if (t.bubble) t.bubble.remove();
+  const x = Math.min(Math.max(t.pos[0] - 110, 4), 976);
+  const f = t.bubble = svg("foreignObject", { x, y: t.pos[1] - 144, width: 220, height: 124, style: "pointer-events:none" }, bubbleLayer);
+  const box = el("div", "bubble"), text = el("div", "", words); box.append(text); f.append(box);
+  // Push older bubbles nearby upward, so a question stays readable above its answer.
+  const base = t.pos[1] - 20;
+  for (const old of bubbleLayer.children) {
+    if (old === f || Math.abs(old.getAttribute("x") - x) > 220 || Math.abs(old.dataset.base - base) > 40) continue;
+    old.setAttribute("y", Math.max(-20, old.getAttribute("y") - text.offsetHeight - 6));
+  }
+  f.dataset.base = base;
+  setTimeout(() => f.remove(), Math.min(9000, 3500 + words.length * 45));
+}
+
+// ----- state -----
+let S = null, since = 0, feed = [], chosen = null, eyes = false, all = false, ended = false, paTimer, busy = false;
+
+function pick(name) {
+  chosen = name === S.me || name === chosen ? null : name;
+  const p = S.people.find(q => q.name === chosen), me = S.people.find(q => q.name === S.me);
+  if (p && p.at === me.at) { $("to").value = chosen; hint(); $("words").focus(); }
+  render(); poll();
+}
+function say(text, no) { $("status").textContent = text; $("status").classList.toggle("no", !!no); }
+
+async function send(line) {
+  try {
+    const r = await fetch("/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ line }) });
+    const { lines = [], error } = await r.json(), out = error || lines.join(" ");
+    if (out) say(out[0].toUpperCase() + out.slice(1), error || out.startsWith("can't"));
+    await poll();
+    return !error && !out.startsWith("can't");
+  } catch { say("The station is not answering.", true); return false; }
+}
+
+function hint() {
+  const to = $("to").value;
+  $("words").placeholder = to === "*room" ? "Say something everyone here will hear" : to === "*pa" ? "Announce to the whole station" : `Ask ${to} a question`;
+}
+function options(me) {
+  const here = S.people.filter(p => p.at === me.at && p.name !== S.me);
+  const want = [["*room", "The room"], ...here.map(p => [p.name, p.name]), ...(me.at === "office" ? [["*pa", "Loudspeaker"]] : [])];
+  const sel = $("to"), key = want.join();
+  if (sel.dataset.key === key) return;
+  const old = sel.value;
+  sel.replaceChildren(...want.map(([v, l]) => { const o = el("option", "", l); o.value = v; return o; }));
+  sel.dataset.key = key;
+  sel.value = want.some(([v]) => v === old) ? old : "*room";
+  // Never send a half-typed private question to a different listener without saying so.
+  if (old && sel.value !== old && $("words").value) say(`${old === "*pa" ? "The microphone is out of reach" : old + " is gone"}. You are now speaking to the room.`, true);
+  hint();
+}
+function buttons(me) {
+  const acts = [...S.items.filter(i => i.at === me.at).map(i => ["take", i.name, "Pick up the "]), ...me.holding.map(n => ["drop", n, "Put down the "])];
+  if ($("things").dataset.key === acts.join()) return;
+  $("things").dataset.key = acts.join();
+  $("things").replaceChildren(...acts.map(([verb, n, label]) => { const b = el("button", "", label + n); b.onclick = () => send(`${verb} ${n}`); return b; }));
+}
+function fill(list, nodes, key) { // redraw only on change, so scrolling is not disturbed
+  if (list.dataset.key === key) return;
+  list.dataset.key = key; list.replaceChildren(...nodes());
+}
+
+function render() {
+  const me = S.people.find(p => p.name === S.me);
+  $("clock").textContent = S.clock;
+  hands[0].setAttribute("transform", `rotate(${S.minutes / 2 % 360} 366 440)`);
+  hands[1].setAttribute("transform", `rotate(${S.minutes * 6 % 360} 366 440)`);
+  $("pause").textContent = S.paused ? "Resume" : "Pause";
+  if (document.activeElement !== $("speed")) {
+    if (![...$("speed").options].some(o => +o.value === S.speed)) { const o = el("option", "", S.speed + " s a minute"); o.value = S.speed; $("speed").append(o); }
+    $("speed").value = String(S.speed);
+  }
+  plan.classList.toggle("eyes", eyes);
+
+  for (const [name, g] of Object.entries(roomEls)) {
+    const next = S.map[me.at].exits.includes(name);
+    g.classList.toggle("mine", name === me.at);
+    g.classList.toggle("next", next);
+    if (next) { g.setAttribute("tabindex", 0); g.setAttribute("role", "button"); g.setAttribute("aria-label", "Walk to the " + pretty(name)); }
+    else for (const a of ["tabindex", "role", "aria-label"]) g.removeAttribute(a);
+  }
+  for (const name of Object.keys(tokens)) if (!S.people.some(p => p.name === name)) {
+    const t = tokens[name]; delete tokens[name];
+    t.g.style.opacity = 0; if (t.bubble) t.bubble.remove();
+    setTimeout(() => t.g.remove(), 400);
+  }
+  for (const p of S.people) {
+    drawPerson(p, S.me);
+    tokens[p.name].g.classList.toggle("elsewhere", p.at !== me.at);
+    tokens[p.name].g.classList.toggle("sel", p.name === chosen);
+  }
+  itemLayer.replaceChildren();
+  S.items.forEach((it, i) => {
+    const [x, y, w, h] = ROOMS[it.at], g = suitcase(itemLayer, x + w - 34 - i * 6, y + h - 24, 1.15);
+    svg("title", {}, g, it.name);
+    if (it.at !== me.at) g.classList.add("elsewhere");
+  });
+  for (const [pl, g] of Object.entries(trainEls)) {
+    const here = S.trains.some(t => t.platform === pl && t.state === "boarding"), was = g.dataset.here === "1";
+    g.classList.toggle("elsewhere", pl !== me.at);
+    if (here && !was) { g.style.transition = "none"; g.style.transform = "translateX(-1300px)"; g.getBoundingClientRect(); g.style.transition = ""; g.style.transform = "none"; }
+    if (!here && was) g.style.transform = "translateX(1300px)";
+    g.dataset.here = here ? "1" : "";
+  }
+
+  $("board").querySelector("tbody").replaceChildren(...S.trains.map(t => {
+    const tr = el("tr", t.state), mins = t.arrive - S.minutes;
+    tr.append(el("td", "", t.id.slice(0, 5)), el("td", "", t.dest), el("td", "", "Plat " + t.platform.slice(-1)), el("td", "", t.state === "boarding" ? "Boarding" : mins + " min"));
+    return tr;
+  }));
+  options(me); buttons(me);
+  drawCard(me); drawStory();
+}
+
+function drawCard(me) {
+  $("card").hidden = !chosen;
+  if (!chosen) return;
+  const [head] = $("card").getElementsByTagName("h2"), [about] = $("card").getElementsByTagName("p"), [list] = $("card").getElementsByTagName("ul");
+  const p = S.people.find(q => q.name === chosen), info = S.inspect && S.inspect.name === chosen ? S.inspect : null;
+  head.textContent = chosen;
+  if (!p) {
+    const g = info && info.gone;
+    about.textContent = g && g.train ? `Left on the ${g.train}, and took everything they saw with them.` : "Has left the station.";
+    return fill(list, () => [], "gone" + chosen);
+  }
+  about.textContent = `${title(p.role)}, in the ${pretty(p.at)}` + (p.holding.length ? `, carrying the ${p.holding.join(" and ")}` : "") + "." + (p.at === me.at ? "" : " Walk there to ask them something.");
+  if (!info || !info.memory) return;
+  const m = info.memory;
+  fill(list, () => m.length ? m.map(x => { const li = el("li"); li.append(el("span", "t", x.clock), el("span", "how", x.how + " "), x.text); return li; }) : [el("li", "", "Remembers nothing yet.")],
+    chosen + m.length + (m[0] ? m[0].clock + m[0].text : ""));
+}
+function drawStory() {
+  const shown = feed.filter(e => e.kind !== "reply" && (eyes ? e.mine || e.who === S.me : e.kind !== "perceive") && (all || (!ROUTINE.includes(e.cause) && e.who !== "pa_system" && !(e.kind === "perceive" && / walks from | buys a | orders a |train (screeches|pulls)|pulls into|leaves platform|will arrive at/i.test(e.text)))));
+  const list = $("story").querySelector("ul");
+  fill(list, () => shown.length ? shown.slice(-120).reverse().map(e => { const li = el("li", e.channel === "pa" ? "pa" : ""); li.append(el("span", "t", e.clock), e.text); return li; }) : [el("li", "", "Nothing worth telling yet.")],
+    [shown.length, shown.length && shown[shown.length - 1].id, eyes, all].join());
+}
+
+async function poll() {
+  if (busy || ended) return;
+  busy = true;
+  try {
+    const first = !S, q = new URLSearchParams({ since });
+    if (chosen) q.set("inspect", chosen);
+    const s = await (await fetch("/state?" + q)).json();
+    if (S && s.run !== S.run) return location.reload(); // a new run started on this address
+    S = s; $("over").hidden = true;
+    for (const e of s.feed) { feed.push(e); since = e.id; }
+    feed = feed.slice(-600);
+    render();
+    if (!first) for (const e of s.feed) {
+      if (e.kind !== "message") continue;
+      if (e.channel === "pa") {
+        $("pa").textContent = (e.who === "pa_system" ? "" : e.who === S.me ? "You: " : e.who + ": ") + e.words; $("pa").classList.add("on");
+        clearTimeout(paTimer); paTimer = setTimeout(() => $("pa").classList.remove("on"), 7000);
+      } else bubble(e.who, e.words);
+    }
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    over("The station is closed", "This run has stopped. Start main.py again and this page will reconnect.");
+  } finally { busy = false; }
+}
+function over(h, p) { $("over").hidden = false; $("over").children[0].textContent = h; $("over").children[1].textContent = p; }
+
+$("talk").onsubmit = async ev => {
+  ev.preventDefault();
+  const words = $("words").value.trim(), to = $("to").value;
+  if (!words) return $("words").focus();
+  if (await send(to === "*room" ? `say ${words}` : to === "*pa" ? `announce ${words}` : `ask ${to} ${words}`)) $("words").value = "";
+};
+$("to").onchange = hint;
+$("pause").onclick = () => send("pause");
+$("speed").onchange = ev => { send("speed " + ev.target.value); ev.target.blur(); };
+$("close").onclick = () => { chosen = null; render(); };
+$("view").onclick = () => { eyes = !eyes; $("view").setAttribute("aria-pressed", eyes); $("view").textContent = eyes ? "See everything" : "See as detective"; render(); };
+$("all").onclick = () => { all = !all; $("all").setAttribute("aria-pressed", all); $("all").textContent = all ? "Show less" : "Show everything"; render(); };
+$("end").onclick = async () => { if (confirm("End this run?") && await send("quit")) { ended = true; over("The run has ended", "Its log is saved in " + S.run); } };
+poll(); setInterval(poll, 400);
+</script>
+</body>
+</html>

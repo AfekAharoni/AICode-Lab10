@@ -1,7 +1,8 @@
 """Halvorsen Junction - a small train station full of inhabitants.
 
-  python3 main.py                       real-time terminal UI (one turn every 2 s)
+  python3 main.py                       live floor plan in the browser (one turn every 2 s)
   python3 main.py --tick 1              faster
+  python3 main.py --terminal            the old text view
   python3 main.py --headless --turns 40 --do "go ticket_hall; wait 5; look"
                                          no UI: run a script of commands, print the feed
 """
@@ -42,6 +43,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tick", type=float, default=2.0, help="real seconds per turn (one game minute)")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--port", type=int, default=8010)
+    ap.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")
+    ap.add_argument("--terminal", action="store_true", help="text view in the terminal instead of the browser")
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--turns", type=int, default=30)
     ap.add_argument("--do", default="", help="commands separated by ';' (use 'wait N' to let turns pass)")
@@ -54,9 +58,12 @@ def main():
     try:
         if args.headless:
             headless(w, args.turns, args.do)
-        else:
+        elif args.terminal:
             import ui
             ui.run(w, args.tick)
+        else:
+            import webui
+            webui.run(w, args.tick, port=args.port, browser=not args.no_browser)
     finally:
         w.close()
         print(f"log written to {w.log.path}")
