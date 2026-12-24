@@ -255,7 +255,7 @@ class World:
 
     def take(self, name, item):
         p = self.people[name]
-        match = [n for n in self.items_at(p.location) if n.startswith(item.lower())]
+        match = [n for n in self.items_at(p.location) if item and (item.lower() in n or n in item.lower())]
         if not match:
             return False, f"there is no {item} here"
         if p.location == "lost_property":
@@ -298,6 +298,18 @@ class World:
         self.emit(f"{giver} hands the {it} to {r.name}.", where=g.location, cause="hand_over", who=giver, item=it,
                   to=r.name)
         return True, f"you hand the {it} to {r.name}"
+
+    def board(self, name):
+        """Leave on the train standing here, with everything one carries."""
+        p = self.people[name]
+        tr = self.train_at(p.location)
+        if not tr:
+            return False, "no train is standing here"
+        loot = self.held_by(name)
+        with_what = f" with the {' and the '.join(loot)}" if loot else ""
+        self.remove(name, f"{name} boards the {tr['id']}{with_what}.", cause="board")
+        self.departed.append({"name": name, "train": tr["id"], "clock": self.clock})
+        return True, f"you are on the {tr['id']}, and gone"
 
     # ----- the turn -----------------------------------------------------------------------------
     def tick(self):

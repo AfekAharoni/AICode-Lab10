@@ -1,7 +1,7 @@
 """Halvorsen Junction - a small train station full of inhabitants.
 
-  python3 main.py                       live floor plan in the browser (one turn every 2 s)
-  python3 main.py --tick 1              faster
+  python3 main.py                       live floor plan in the browser (one game minute every 7 s)
+  python3 main.py --tick 3              faster (the page also has a speed menu)
   python3 main.py --terminal            the old text view
   python3 main.py --headless --turns 40 --do "go ticket_hall; wait 5; look"
                                          no UI: run a script of commands, print the feed
@@ -47,7 +47,7 @@ def headless(w, turns, script):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tick", type=float, default=2.0, help="real seconds per turn (one game minute)")
+    ap.add_argument("--tick", type=float, default=7.0, help="real seconds per turn (one game minute)")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--port", type=int, default=8010)
     ap.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")

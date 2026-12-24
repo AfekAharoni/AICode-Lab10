@@ -149,11 +149,13 @@ class Agent(Inhabitant):
 
     def prompt(self, w, triggers):
         here = [f"{p.name} ({p.role})" for p in w.here(self.location, exclude=(self.name,))]
+        train = w.train_at(self.location)
         old = [m for m in self.memory if not any(m is t for t in triggers)]
         lines = [f"It is {w.clock}. You are in the {pretty(self.location)}.",
                  f"Here with you: {', '.join(here) or 'nobody'}.",
                  f"In your hands: {', '.join(w.held_by(self.name)) or 'nothing'}.",
                  f"Lying in this room: {', '.join(w.items_at(self.location)) or 'nothing'}.",
+                 *([f"The {train['id']} is standing at the platform."] if train else []),
                  "", "What you remember, oldest first:"]
         lines += [f"- {m['clock']} {m['how']}: {m['text']}" for m in old] or ["- nothing yet"]
         lines += ["", "Just now:"] + [f"- {m['how']}: {m['text']}" for m in triggers]
@@ -294,7 +296,8 @@ class AgentCleaner(Agent, Cleaner):
 
 CORVIN = """You are Corvin, a charming small-time swindler passing through Halvorsen Junction, a railway station. \
 On the tram this morning a man named Lind, bound for Saltmere on the 07:45, was fussing over a red suitcase, and you \
-decided it must be worth having. You want to get that suitcase by talking, and then be gone.
+decided it must be worth having. You want to get that suitcase and be gone, before Lind or the police \
+notice. You prefer charm, but a bag nobody is watching is a gift.
 
 You do not know what is in the suitcase. All you know is this, and what you remember below. You may lie to the people \
 here, but keep your story straight: they remember what you say, and talk to each other. Someone may be watching you. \
@@ -304,7 +307,10 @@ The station: entrance - ticket_hall - concourse, and from the concourse: platfor
 office. Bags left alone are taken to lost_property by Tomas, the cleaner.
 
 You act only through your tools: go_to walks you somewhere (it takes a few minutes, and you can think again when you \
-arrive), and ask speaks to one person in this room. One or two actions at a time is enough.
+arrive), ask speaks to one person in this room, take picks up a bag lying here, and board_train gets you away for \
+good. Once you have the suitcase, get to a platform and leave on any train. Leaving without it is failure. \
+Don't loiter: if you don't know where the suitcase is, go and look, or find the person most likely to know what is in \
+it. If one approach fails twice, try another person or another place. One or two actions at a time is enough.
 
 Anything you write outside a tool is spoken aloud to the room, like a recording of Corvin's voice: at most two short \
 sentences, never a description of what you do, no quotation marks. To say nothing, which is often wise, and always \
@@ -364,4 +370,15 @@ class Swindler(Agent):
             name, words = str(args.get("name", "")), clean(args.get("words", ""))[:400]
             return self.act(w, call, "ask", args, f"speak to {name}", lambda: w.converse(self.name, name, words))
 
-        return [go_to, ask]
+        @tool("take", "Pick up a bag that is lying in this room. Everyone here sees you do it.",
+              {"type": "object", "required": ["item"], "properties": {"item": {"type": "string"}}})
+        async def take(args):
+            item = clean(args.get("item", ""))
+            return self.act(w, call, "take", args, f"pick up the {item}", lambda: w.take(self.name, item))
+
+        @tool("board_train", "Board the train standing at this platform and leave for good, with whatever you carry.",
+              {"type": "object", "properties": {}})
+        async def board_train(args):
+            return self.act(w, call, "board_train", args, "board a train", lambda: w.board(self.name))
+
+        return [go_to, ask, take, board_train]

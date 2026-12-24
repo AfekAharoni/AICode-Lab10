@@ -120,7 +120,7 @@ h2 { font-size: 16px; margin: 0; font-weight: 600; }
   <div class="controls">
     <button id="view" aria-pressed="false" title="Show only what the detective can perceive">See as detective</button>
     <select id="speed" aria-label="Speed">
-      <option value="4">Slow</option><option value="2">Normal</option><option value="1">Fast</option>
+      <option value="20">Very slow</option><option value="12">Slow</option><option value="7">Normal</option><option value="3">Fast</option>
     </select>
     <button id="pause">Pause</button>
     <button id="end">End run</button>
@@ -277,7 +277,7 @@ function drawPerson(p, me) {
     const from = t.pos, door = DOORS[[t.at, p.at].sort().join("|")];
     t.at = null; t.slot = freeSlot(p.at); t.at = p.at; t.pos = place(p.at, t.slot);
     t.g.style.transform = css(t.pos);
-    if (from && !calm.matches) t.g.animate((door ? [from, door, t.pos] : [from, t.pos]).map(q => ({ transform: css(q) })), { duration: 900, easing: "ease-in-out" });
+    if (from && !calm.matches) t.g.animate((door ? [from, door, t.pos] : [from, t.pos]).map(q => ({ transform: css(q) })), { duration: 1800, easing: "ease-in-out" });
   }
   t.hold.replaceChildren();
   p.holding.forEach((_, i) => suitcase(t.hold, 20 + i * 8, 12, .62));
@@ -296,7 +296,7 @@ function bubble(name, words) {
     old.setAttribute("y", Math.max(-60, old.getAttribute("y") - text.offsetHeight - 6));
   }
   f.dataset.base = base;
-  setTimeout(() => f.remove(), Math.min(9000, 3500 + words.length * 45));
+  setTimeout(() => f.remove(), Math.min(20000, 5000 + words.length * 90));
 }
 
 // ----- state -----
@@ -454,7 +454,7 @@ async function poll() {
       if (e.kind !== "message") continue;
       if (e.channel === "pa") {
         $("pa").textContent = (e.who === "pa_system" ? "" : e.who === S.me ? "You: " : e.who + ": ") + e.words; $("pa").classList.add("on");
-        clearTimeout(paTimer); paTimer = setTimeout(() => $("pa").classList.remove("on"), 7000);
+        clearTimeout(paTimer); paTimer = setTimeout(() => $("pa").classList.remove("on"), 12000);
       } else bubble(e.who, e.words);
     }
   } catch (err) {
