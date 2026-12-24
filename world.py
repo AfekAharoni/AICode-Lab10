@@ -189,12 +189,14 @@ class World:
             elif reach == "station":
                 self.perceive(p, heard_text or text, "heard", who)
 
-    def perceive(self, p, text, how, source, pa=False):
+    def perceive(self, p, text, how, source, pa=False, whisper=False):
         if not p.perceives:
             return
         memory = {"clock": self.clock, "how": how, "text": text, "source": source}
         if pa:
             memory["pa"] = True
+        if whisper:
+            memory["whisper"] = True  # an agent answers a whisper with a whisper
         p.memory.append(memory)
         mine = p.name == self.PERSON
         self.record("perceive", p.name, f"{p.name} {HOW_VERB.get(how, how)}: {text}", feed=mine, mine=mine,
@@ -202,12 +204,14 @@ class World:
         p.notice(self, memory)
 
     def say(self, speaker, words, to=None, channel="spoken"):
+        """Speech reaches the room. A whisper reaches only `to`; the others just see that someone whispered."""
         sp = self.people[speaker]
         listeners = self.here(sp.location, exclude=(speaker,))
         to = [t for t in (to or []) if t != speaker]
-        overheard = [p.name for p in listeners if p.name not in to]
+        whisper = channel == "whisper" and bool(to)
+        overheard = [] if whisper else [p.name for p in listeners if p.name not in to]
         target = ", ".join(to) if to else "the room"
-        text = f'{speaker} says to {target}: "{words}"'
+        text = f'{speaker} {"whispers" if whisper else "says"} to {target}: "{words}"'
         if overheard and to:
             text += f" ({', '.join(overheard)} overhear{'s' if len(overheard) == 1 else ''})"
         self.record("message", speaker, text, to=to, channel=channel, overheard_by=overheard,
@@ -215,9 +219,13 @@ class World:
         sp.did(self, "said", f'"{words}" to {target}', "say")
         for p in listeners:
             how = "told" if (p.name in to or not to) else "overheard"
-            self.perceive(p, f'{speaker} said "{words}"', how, speaker)
+            if whisper and p.name not in to:
+                self.perceive(p, f"{speaker} whispers something to {target}", "seen", speaker)
+            else:
+                self.perceive(p, f'{speaker} {"whispered" if whisper else "said"} "{words}"', how, speaker,
+                              whisper=whisper)
 
-    def converse(self, speaker, name, words):
+    def converse(self, speaker, name, words, channel="spoken"):
         """Say something to one person here. A scripted person answers at once; an agent answers after thinking."""
         me, target = self.people[speaker], self.find(name) if name else None
         if not target or target is me or target.location != me.location:
@@ -226,10 +234,10 @@ class World:
         if not words:
             return False, "say what?"
         answer = None if target.kind in ("agent", "person") else target.answer(self, speaker, words)
-        self.say(speaker, words, to=[target.name])
+        self.say(speaker, words, to=[target.name], channel=channel)
         if answer is None:
             return True, f"{target.name} thinks about it" if target.kind == "agent" else f"{target.name} has heard you and may answer"
-        self.say(target.name, answer, to=[speaker])
+        self.say(target.name, answer, to=[speaker], channel=channel)
         return True, f"{target.name} answers: {answer}"
 
     def announce(self, speaker, words):

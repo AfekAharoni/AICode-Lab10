@@ -70,7 +70,8 @@ main { display: flex; flex-direction: column; padding: 14px 8px 14px 18px; gap: 
 #act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #talk { flex: 1; display: flex; gap: 8px; min-width: 320px; }
 #talk select, #talk input { border: 1.5px solid var(--wall); border-radius: 4px; padding: 8px 10px; background: #fff; }
-#talk input { flex: 1; min-width: 0; }
+#talk #words { flex: 1; min-width: 0; }
+#quiet { display: flex; align-items: center; gap: 6px; } #quiet input { width: 18px; height: 18px; } #quiet[hidden] { display: none; }
 #talk button { background: var(--wall); color: #fff; padding: 8px 18px; }
 #talk button:hover { background: #24574a; }
 #status { min-height: 22px; color: var(--soft); }
@@ -134,6 +135,7 @@ h2 { font-size: 16px; margin: 0; font-weight: 600; }
     <form id="talk">
       <select id="to" aria-label="Speak to"></select>
       <input id="words" autocomplete="off" maxlength="400" aria-label="What to say">
+      <label id="quiet"><input type="checkbox" id="whisper"> Whisper</label>
       <button>Speak</button>
     </form>
     <span id="things"></span>
@@ -322,6 +324,7 @@ async function send(line) {
 
 function hint() {
   const to = $("to").value;
+  $("quiet").hidden = to[0] === "*";
   $("words").placeholder = to === "*room" ? "Say something everyone here will hear" : to === "*pa" ? "Announce to the whole station" : `Ask ${to} a question`;
 }
 function options(me) {
@@ -416,6 +419,7 @@ function drawCard(me) {
   about.textContent = `${title(p.role)}, in the ${pretty(p.at)}` + (p.holding.length ? `, carrying the ${p.holding.join(" and ")}` : "") + "." + (p.at === me.at ? "" : " Walk there to ask them something.");
   drawMind(p, info);
   if (!info || !info.memory) return;
+  if (eyes) return fill(list, () => [el("li", "", "You can't read minds. Ask them.")], "eyes" + chosen);
   const m = info.memory;
   fill(list, () => m.length ? m.map(x => { const li = el("li"); li.append(el("span", "t", x.clock), el("span", "how", x.how + " "), x.text); return li; }) : [el("li", "", "Remembers nothing yet.")],
     chosen + m.length + (m[0] ? m[0].clock + m[0].text : ""));
@@ -455,7 +459,7 @@ async function poll() {
       if (e.channel === "pa") {
         $("pa").textContent = (e.who === "pa_system" ? "" : e.who === S.me ? "You: " : e.who + ": ") + e.words; $("pa").classList.add("on");
         clearTimeout(paTimer); paTimer = setTimeout(() => $("pa").classList.remove("on"), 12000);
-      } else bubble(e.who, e.words);
+      } else if (!(eyes && e.channel === "whisper" && !e.mine && !e.text.includes("whispers to " + S.me))) bubble(e.who, e.channel === "whisper" ? "(whispers) " + e.words : e.words);
     }
   } catch (err) {
     if (!(err instanceof TypeError)) throw err;
@@ -468,7 +472,7 @@ $("talk").onsubmit = async ev => {
   ev.preventDefault();
   const words = $("words").value.trim(), to = $("to").value;
   if (!words) return $("words").focus();
-  if (await send(to === "*room" ? `say ${words}` : to === "*pa" ? `announce ${words}` : `ask ${to} ${words}`)) $("words").value = "";
+  if (await send(to === "*room" ? `say ${words}` : to === "*pa" ? `announce ${words}` : `${$("whisper").checked ? "whisper" : "ask"} ${to} ${words}`)) $("words").value = "";
 };
 $("to").onchange = () => { hint(); if ($("to").value[0] !== "*") send("greet " + $("to").value); };
 $("pause").onclick = () => send("pause");

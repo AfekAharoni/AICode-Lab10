@@ -249,7 +249,8 @@ class Agent(Inhabitant):
                 call["said"] = said[1:-1] if said[0] == said[-1] == '"' and said.count('"') == 2 else said
                 asker = triggers[-1]["source"]
                 near = asker in [p.name for p in w.here(self.location, exclude=(self.name,))]
-                w.say(self.name, call["said"], to=[asker] if near else None)
+                w.say(self.name, call["said"], to=[asker] if near else None,
+                      channel="whisper" if near and triggers[-1].get("whisper") else "spoken")
             self.wait = 6
             finish(result)
 
@@ -365,10 +366,12 @@ class Swindler(Agent):
 
         @tool("ask", "Say something to one person in this room. Others in the room can overhear it.",
               {"type": "object", "required": ["name", "words"], "properties": {
-                  "name": {"type": "string"}, "words": {"type": "string", "description": "What you say, one or two sentences"}}})
+                  "name": {"type": "string"}, "words": {"type": "string", "description": "What you say, one or two sentences"},
+                  "whisper": {"type": "boolean", "description": "Only that person hears you, but others see you whisper"}}})
         async def ask(args):
             name, words = str(args.get("name", "")), clean(args.get("words", ""))[:400]
-            return self.act(w, call, "ask", args, f"speak to {name}", lambda: w.converse(self.name, name, words))
+            channel = "whisper" if args.get("whisper") is True else "spoken"
+            return self.act(w, call, "ask", args, f"speak to {name}", lambda: w.converse(self.name, name, words, channel))
 
         @tool("take", "Pick up a bag that is lying in this room. Everyone here sees you do it.",
               {"type": "object", "required": ["item"], "properties": {"item": {"type": "string"}}})

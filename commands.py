@@ -5,6 +5,7 @@ from world import MAP, norm_place, pretty
 HELP = """commands:
   look                 what is here         go <place>          walk next door (go concourse, go p1)
   say <words>          speak to the room    ask <name> <question>  question someone here
+  whisper <name> <words>   like ask, but nobody else hears the words
   greet <name>         make someone here stop for a moment
   take <item>          pick up              drop <item>         put down
   announce <words>     use the PA (office only)
@@ -51,7 +52,7 @@ def handle(w, line, ui=None):
             result = "you speak"
         else:
             ok, result = False, "say what?"
-    elif cmd == "ask":
+    elif cmd in ("ask", "whisper"):
         name, _, question = rest.partition(" ")
         target = w.find(name) if name else None
         if not target or target.name == w.PERSON:
@@ -61,7 +62,7 @@ def handle(w, line, ui=None):
         elif not question:
             ok, result = False, f"ask {target.name} what?"
         else:
-            ok, result = w.converse(w.PERSON, target.name, question)
+            ok, result = w.converse(w.PERSON, target.name, question, "whisper" if cmd == "whisper" else "spoken")
             if ok and target.kind != "agent":
                 result = f"{target.name} answers"
     elif cmd == "greet":  # they stop for a few turns, so they don't walk off while you type
