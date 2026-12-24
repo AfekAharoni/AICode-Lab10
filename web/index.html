@@ -63,8 +63,9 @@ main { display: flex; flex-direction: column; padding: 14px 8px 14px 18px; gap: 
 .bubble { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; pointer-events: none; }
 .bubble div {
   background: var(--ink); color: #fff; font-size: 14px; line-height: 1.3; padding: 6px 10px; border-radius: 8px;
-  max-width: 100%; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+  max-width: 100%;
 }
+.bubble span { display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; }
 
 #act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #talk { flex: 1; display: flex; gap: 8px; min-width: 320px; }
@@ -84,7 +85,14 @@ h2 { font-size: 16px; margin: 0; font-weight: 600; }
 .panel { background: var(--room); border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; min-height: 0; }
 .panel > .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .panel .top button { padding: 3px 9px; font-size: 14px; }
-#card { max-height: 48%; flex-shrink: 0; } #card[hidden] { display: none; }
+#card { max-height: 58%; flex-shrink: 0; overflow-y: auto; } #card .scroll { overflow: visible; }
+#mind { overflow-wrap: anywhere; } #mind:not(:empty) { border-bottom: 2px solid var(--wall); margin-bottom: 6px; padding-bottom: 8px; }
+#mind p { margin: 0 0 6px; color: var(--ink); } #mind .cost { color: var(--soft); font-size: 14px; }
+#mind summary { cursor: pointer; } #mind pre { white-space: pre-wrap; font-family: inherit; font-size: 14px; margin: 6px 0 0; }
+.token .dots { display: none; } .token.thinking .dots { display: inline; }
+.token .dots circle { fill: var(--ink); stroke: none; animation: think 1.2s infinite; } .token .dots circle:nth-child(3) { animation-delay: .2s; } .token .dots circle:nth-child(4) { animation-delay: .4s; }
+.token .dots rect { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
+@keyframes think { 50% { opacity: .2; } } #card[hidden] { display: none; }
 #card p { margin: 0 0 8px; color: var(--soft); }
 #story { flex: 1; }
 .scroll { overflow-y: auto; margin: 0; padding: 0; list-style: none; min-height: 0; }
@@ -100,7 +108,6 @@ h2 { font-size: 16px; margin: 0; font-weight: 600; }
   body { height: auto; display: block; }
   header { flex-wrap: wrap; } header .controls { flex-wrap: wrap; } #pa { order: 9; flex-basis: 100%; }
   main, aside { padding: 12px; } #plan { height: auto; } #story .scroll { max-height: 50vh; } #card { max-height: none; }
-  #card .scroll { max-height: 40vh; }
 }
 @media (prefers-reduced-motion: reduce) { .train { transition: none; } }
 </style>
@@ -138,6 +145,7 @@ h2 { font-size: 16px; margin: 0; font-weight: 600; }
   <section id="card" class="panel" hidden>
     <div class="top"><h2></h2><button id="close">Close</button></div>
     <p></p>
+    <div id="mind"></div>
     <ul class="scroll"></ul>
   </section>
   <section id="story" class="panel">
@@ -258,6 +266,9 @@ function drawPerson(p, me) {
     }
     svg("text", { class: "name", y: p.kind === "code" ? 26 : 33 }, g, p.name === me ? "You" : p.name);
     t.hold = svg("g", {}, g);
+    const dots = svg("g", { class: "dots" }, g); // shown while an agent is thinking
+    svg("rect", { x: 14, y: -17, width: 34, height: 16, rx: 8 }, dots);
+    for (const cx of [23, 31, 39]) svg("circle", { cx, cy: -9, r: 2.5 }, dots);
     if (p.name === me) g.classList.add("you");
     if (STAFF.includes(p.name)) g.classList.add("staff");
     pressable(g, () => pick(p.name));
@@ -276,13 +287,13 @@ function bubble(name, words) {
   if (!t || (eyes && t.g.classList.contains("elsewhere"))) return;
   if (t.bubble) t.bubble.remove();
   const x = Math.min(Math.max(t.pos[0] - 110, 4), 976);
-  const f = t.bubble = svg("foreignObject", { x, y: t.pos[1] - 144, width: 220, height: 124, style: "pointer-events:none" }, bubbleLayer);
-  const box = el("div", "bubble"), text = el("div", "", words); box.append(text); f.append(box);
+  const f = t.bubble = svg("foreignObject", { x, y: t.pos[1] - 200, width: 220, height: 180, style: "pointer-events:none" }, bubbleLayer);
+  const box = el("div", "bubble"), text = el("div"); text.append(el("span", "", words)); box.append(text); f.append(box);
   // Push older bubbles nearby upward, so a question stays readable above its answer.
   const base = t.pos[1] - 20;
   for (const old of bubbleLayer.children) {
     if (old === f || Math.abs(old.getAttribute("x") - x) > 220 || Math.abs(old.dataset.base - base) > 40) continue;
-    old.setAttribute("y", Math.max(-20, old.getAttribute("y") - text.offsetHeight - 6));
+    old.setAttribute("y", Math.max(-60, old.getAttribute("y") - text.offsetHeight - 6));
   }
   f.dataset.base = base;
   setTimeout(() => f.remove(), Math.min(9000, 3500 + words.length * 45));
@@ -294,7 +305,7 @@ let S = null, since = 0, feed = [], chosen = null, eyes = false, all = false, en
 function pick(name) {
   chosen = name === S.me || name === chosen ? null : name;
   const p = S.people.find(q => q.name === chosen), me = S.people.find(q => q.name === S.me);
-  if (p && p.at === me.at) { $("to").value = chosen; hint(); $("words").focus(); }
+  if (p && p.at === me.at) { $("to").value = chosen; hint(); $("words").focus(); send("greet " + chosen); }
   render(); poll();
 }
 function say(text, no) { $("status").textContent = text; $("status").classList.toggle("no", !!no); }
@@ -327,7 +338,7 @@ function options(me) {
   hint();
 }
 function buttons(me) {
-  const acts = [...S.items.filter(i => i.at === me.at).map(i => ["take", i.name, "Pick up the "]), ...me.holding.map(n => ["drop", n, "Put down the "])];
+  const acts = [...S.items.filter(i => i.at === me.at && me.at !== "lost_property").map(i => ["take", i.name, "Pick up the "]), ...me.holding.map(n => ["drop", n, "Put down the "])];
   if ($("things").dataset.key === acts.join()) return;
   $("things").dataset.key = acts.join();
   $("things").replaceChildren(...acts.map(([verb, n, label]) => { const b = el("button", "", label + n); b.onclick = () => send(`${verb} ${n}`); return b; }));
@@ -365,6 +376,7 @@ function render() {
     drawPerson(p, S.me);
     tokens[p.name].g.classList.toggle("elsewhere", p.at !== me.at);
     tokens[p.name].g.classList.toggle("sel", p.name === chosen);
+    tokens[p.name].g.classList.toggle("thinking", !!p.thinking);
   }
   itemLayer.replaceChildren();
   S.items.forEach((it, i) => {
@@ -397,14 +409,27 @@ function drawCard(me) {
   head.textContent = chosen;
   if (!p) {
     const g = info && info.gone;
+    fill($("mind"), () => [], "");
     about.textContent = g && g.train ? `Left on the ${g.train}, and took everything they saw with them.` : "Has left the station.";
     return fill(list, () => [], "gone" + chosen);
   }
   about.textContent = `${title(p.role)}, in the ${pretty(p.at)}` + (p.holding.length ? `, carrying the ${p.holding.join(" and ")}` : "") + "." + (p.at === me.at ? "" : " Walk there to ask them something.");
+  drawMind(p, info);
   if (!info || !info.memory) return;
   const m = info.memory;
   fill(list, () => m.length ? m.map(x => { const li = el("li"); li.append(el("span", "t", x.clock), el("span", "how", x.how + " "), x.text); return li; }) : [el("li", "", "Remembers nothing yet.")],
     chosen + m.length + (m[0] ? m[0].clock + m[0].text : ""));
+}
+function drawMind(p, info) { // an agent's last call: what it thought, did and cost, with the prompt one click away
+  if (p.kind !== "agent") return fill($("mind"), () => [], "");
+  if (!info) return;
+  const c = info.last_call;
+  fill($("mind"), () => {
+    if (!c) return [el("p", "cost", "Thinks with Haiku when you speak to them. No calls yet.")];
+    const out = c.actions.map(a => el("p", "", a)), more = (label, text) => { const d = el("details"); d.append(el("summary", "", label), el("pre", "", text)); return d; };
+    out.push(el("p", "cost", `Last call at ${c.clock}: ${c.seconds} s, ${c.cost_usd == null ? "cost unknown" : "$" + c.cost_usd.toFixed(5)}. This run: ${info.calls} call${info.calls === 1 ? "" : "s"}, $${info.total_usd.toFixed(5)}.`));
+    return [...out, more("What they thought", c.thoughts.join("\n\n") || "Nothing they put into words."), more("The prompt they were given", c.prompt)];
+  }, p.name + info.calls);
 }
 function drawStory() {
   const shown = feed.filter(e => e.kind !== "reply" && (eyes ? e.mine || e.who === S.me : e.kind !== "perceive") && (all || (!ROUTINE.includes(e.cause) && e.who !== "pa_system" && !(e.kind === "perceive" && / walks from | buys a | orders a |train (screeches|pulls)|pulls into|leaves platform|will arrive at/i.test(e.text)))));
@@ -445,7 +470,7 @@ $("talk").onsubmit = async ev => {
   if (!words) return $("words").focus();
   if (await send(to === "*room" ? `say ${words}` : to === "*pa" ? `announce ${words}` : `ask ${to} ${words}`)) $("words").value = "";
 };
-$("to").onchange = hint;
+$("to").onchange = () => { hint(); if ($("to").value[0] !== "*") send("greet " + $("to").value); };
 $("pause").onclick = () => send("pause");
 $("speed").onchange = ev => { send("speed " + ev.target.value); ev.target.blur(); };
 $("close").onclick = () => { chosen = null; render(); };

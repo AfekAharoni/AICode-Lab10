@@ -44,7 +44,8 @@ class App:
             if self.paused:
                 next_tick = now + self.tick_seconds
             elif now >= next_tick:
-                self.w.tick()
+                with self.w.lock:
+                    self.w.tick()
                 next_tick = now + self.tick_seconds
             try:
                 ch = self.scr.get_wch()
@@ -52,12 +53,14 @@ class App:
                 ch = None
             if ch is not None and not self.key(ch):
                 return
-            self.draw()
+            with self.w.lock:
+                self.draw()
 
     def key(self, ch):
         if ch in ("\n", "\r", curses.KEY_ENTER):
             line, self.buf = self.buf, ""
-            return handle(self.w, line, ui=self)
+            with self.w.lock:
+                return handle(self.w, line, ui=self)
         if ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
             self.buf = self.buf[:-1]
         elif ch == "\x1b":

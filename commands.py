@@ -5,6 +5,7 @@ from world import MAP, norm_place, pretty
 HELP = """commands:
   look                 what is here         go <place>          walk next door (go concourse, go p1)
   say <words>          speak to the room    ask <name> <question>  question someone here
+  greet <name>         make someone here stop for a moment
   take <item>          pick up              drop <item>         put down
   announce <words>     use the PA (office only)
   inspect <name>       open someone's panel close               close it
@@ -59,11 +60,21 @@ def handle(w, line, ui=None):
             ok, result = False, f"{target.name} is not here (they are in the {pretty(target.location)})"
         elif not question:
             ok, result = False, f"ask {target.name} what?"
+        elif target.kind == "agent":  # hearing the question wakes it; the answer comes when it has thought
+            w.say(w.PERSON, question, to=[target.name])
+            result = f"{target.name} thinks about it"
         else:
             ans = target.answer(w, w.PERSON, question)
             w.say(w.PERSON, question, to=[target.name])
             w.say(target.name, ans, to=[w.PERSON])
             result = f"{target.name} answers"
+    elif cmd == "greet":  # they stop for a few turns, so they don't walk off while you type
+        target = w.find(rest) if rest else None
+        if not target or target.name == w.PERSON or target.location != me.location:
+            ok, result = False, f"no one called {rest or '?'} here"
+        else:
+            target.wait = max(target.wait, 5)
+            result = f"you catch {target.name}'s eye"
     elif cmd == "take":
         ok, result = w.take(w.PERSON, rest)
     elif cmd == "drop":

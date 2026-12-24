@@ -1,7 +1,7 @@
 """Browser view: a live floor plan of the station. Standard library only.
 
 The world ticks in the main thread; HTTP requests arrive in others. Everything that touches the world
-holds `lock`. The page polls GET /state and sends the detective's actions to POST /command.
+holds the world's lock. The page polls GET /state and sends the detective's actions to POST /command.
 """
 
 import json
@@ -24,7 +24,7 @@ class WebUI:
     def __init__(self, world, tick_seconds):
         self.w, self.tick_seconds = world, tick_seconds
         self.paused, self.view, self.inspecting = False, "world", None  # commands.handle() sets these
-        self.lock = threading.Lock()
+        self.lock = world.lock
         self.stop = threading.Event()
 
     def state(self, since=0, inspect=None):
@@ -35,7 +35,7 @@ class WebUI:
             "paused": self.paused, "speed": self.tick_seconds, "me": w.PERSON,
             "map": MAP,
             "people": [{"name": p.name, "role": p.role, "kind": p.kind, "at": p.location,
-                        "holding": w.held_by(p.name)} for p in w.people.values()],
+                        "holding": w.held_by(p.name), "thinking": getattr(p, "thinking", False)} for p in w.people.values()],
             "items": [{"name": n, "at": it["at"]} for n, it in w.items.items() if it["at"]],
             "trains": [{k: t[k] for k in ("id", "dest", "platform", "arrive", "depart", "state")}
                        for t in w.upcoming(4)],
@@ -46,7 +46,9 @@ class WebUI:
     def inspect(self, name):
         p = self.w.people.get(name)
         if p:
-            return {"name": name, "memory": list(p.memory)[::-1]}
+            calls = getattr(p, "calls", [])
+            return {"name": name, "memory": list(p.memory)[::-1], "calls": len(calls),
+                    "total_usd": sum(c["cost_usd"] or 0 for c in calls), "last_call": calls[-1] if calls else None}
         gone = next((d for d in self.w.departed if d["name"] == name), None)
         return {"name": name, "gone": gone or True}
 

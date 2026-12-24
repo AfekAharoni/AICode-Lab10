@@ -1,4 +1,4 @@
-"""The scripted inhabitants of Halvorsen Junction. No models yet: each one only does what its code plans for."""
+"""The scripted inhabitants of Halvorsen Junction: each one only does what its code plans for (agents: agents.py)."""
 
 import re
 from collections import deque
@@ -23,6 +23,12 @@ class Inhabitant:
 
     def step(self, w):
         pass
+
+    def notice(self, w, memory):
+        """Something was just perceived. Agents override this to decide what wakes them."""
+
+    def did(self, w, how, text, cause):
+        """This inhabitant itself just acted or spoke. Agents override this to remember it."""
 
     def walk_toward(self, w, goal):
         nxt = next_step(self.location, goal)
@@ -155,9 +161,15 @@ def populate(w):
                         ["office", "concourse", "platform_1", "concourse", "platform_2", "concourse"]))
     w.add(Inhabitant("Rafi", "ticket clerk", "ticket_hall"))
     w.add(CafeOwner("Bea", "cafe owner", "cafe"))
-    w.add(Cleaner("Tomas", "cleaner", "concourse"))
+    from agents import AgentCleaner, Brain
+    w.brain = Brain()
+    w.add(AgentCleaner("Tomas", "cleaner", "concourse", w.brain))
     w.add(Pigeon("pigeon", "pigeon", "concourse"))
     # The seed of a mystery: Mr. Lind leaves his red suitcase in the cafe and catches his train without it.
     lind = Passenger("Lind", "ticket_hall", "Saltmere", forgets="red suitcase")
     w.add(lind)
-    w.items["red suitcase"] = {"at": None, "holder": "Lind", "owner": "Lind"}
+    w.items["red suitcase"] = {"at": None, "holder": "Lind", "owner": "Lind", "proof": "metronome",
+                               "feel": "something inside it clicks when it tilts"}
+    # Only Lind knows what is inside, so whoever wants to prove the bag is theirs must catch him before his train.
+    lind.memory.append({"clock": w.clock, "how": "packed", "source": "Lind",
+                        "text": "a brass metronome, inside my red suitcase."})

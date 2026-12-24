@@ -15,6 +15,8 @@ from world import World
 
 
 def headless(w, turns, script):
+    from agents import settle
+
     shown = 0
 
     def flush():
@@ -28,14 +30,18 @@ def headless(w, turns, script):
     for cmd in [c.strip() for c in script.split(";") if c.strip()]:
         if cmd.startswith("wait"):
             for _ in range(int(cmd.split()[1]) if len(cmd.split()) > 1 else 1):
-                w.tick()
+                with w.lock:
+                    w.tick()
                 turns -= 1
         else:
             print(f"> {cmd}")
-            handle(w, cmd)
+            with w.lock:
+                handle(w, cmd)
+            settle(w)  # let the agents answer before time moves on
         flush()
     for _ in range(max(0, turns)):
-        w.tick()
+        with w.lock:
+            w.tick()
     flush()
 
 
@@ -51,6 +57,7 @@ def main():
     ap.add_argument("--do", default="", help="commands separated by ';' (use 'wait N' to let turns pass)")
     args = ap.parse_args()
 
+    print("Opening the station (the first start can take half a minute)...", flush=True)
     w = World(seed=args.seed)
     w.record("event", "world", f"A new run begins at Halvorsen Junction at {w.clock}.", cause="startup",
              where=["station"], seed=args.seed, tick_seconds=args.tick)

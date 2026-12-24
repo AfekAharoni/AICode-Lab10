@@ -1,6 +1,8 @@
 """Halvorsen Junction: the place, its clock, its trains, and the rules of who perceives what."""
 
 import random
+import re
+import threading
 from collections import deque
 
 from runlog import RunLog
@@ -57,7 +59,7 @@ def pretty(place):
     return place.replace("_", " ")
 
 
-HOW_VERB = {"seen": "saw", "heard": "heard", "told": "was told", "overheard": "overheard"}
+HOW_VERB = {"seen": "saw", "heard": "heard", "told": "was told", "overheard": "overheard", "felt": "felt"}
 
 
 def fmt_clock(minutes):
@@ -73,8 +75,12 @@ class World:
         self.minutes = h * 60 + m
         self.turn = 0
         self.log = RunLog(log_dir)
+        self.lock = threading.RLock()  # agents and the browser act from other threads
+        self.closed = False
+        self.brain = None  # runs the SDK agents, if there are any (agents.Brain)
         self.people = {}  # name -> Inhabitant (insertion order = acting order)
-        self.items = {}  # name -> {"at": place or None, "holder": name or None, "owner": name or None}
+        self.items = {}  # name -> {"at": place or None, "holder": name or None, "owner": name or None,
+        #          "proof": word a claimant must have said, "feel": what its carrier notices}
         self.trains = self._make_schedule()
         self.feed = deque(maxlen=300)  # what the UI shows: {"id","clock","kind","who","text","mine",...}
         self._feed_id = 0
@@ -112,6 +118,8 @@ class World:
 
     # ----- logging and the UI feed --------------------------------------------------------------
     def record(self, kind, who, text, feed=True, mine=False, **fields):
+        if self.closed:  # an agent finished thinking after the run ended
+            return None
         entry = self.log.write(turn=self.turn, clock=self.clock, kind=kind, who=who, text=text, **fields)
         if feed:
             extra = {k: fields[k] for k in ("cause", "words", "channel") if k in fields}
@@ -171,6 +179,7 @@ class World:
         near = {x for pl in places for x in MAP[pl]["exits"]} - set(places)
         for p in list(self.people.values()):
             if p.name == who:
+                p.did(self, "did", text, cause)
                 continue
             if p.location in places:
                 self.perceive(p, text, "seen", who)
@@ -179,13 +188,17 @@ class World:
             elif reach == "station":
                 self.perceive(p, heard_text or text, "heard", who)
 
-    def perceive(self, p, text, how, source):
+    def perceive(self, p, text, how, source, pa=False):
         if not p.perceives:
             return
-        p.memory.append({"clock": self.clock, "how": how, "text": text, "source": source})
+        memory = {"clock": self.clock, "how": how, "text": text, "source": source}
+        if pa:
+            memory["pa"] = True
+        p.memory.append(memory)
         mine = p.name == self.PERSON
         self.record("perceive", p.name, f"{p.name} {HOW_VERB.get(how, how)}: {text}", feed=mine, mine=mine,
                     how=how, source=source, perceived=text, where=p.location)
+        p.notice(self, memory)
 
     def say(self, speaker, words, to=None, channel="spoken"):
         sp = self.people[speaker]
@@ -198,6 +211,7 @@ class World:
             text += f" ({', '.join(overheard)} overhear{'s' if len(overheard) == 1 else ''})"
         self.record("message", speaker, text, to=to, channel=channel, overheard_by=overheard,
                     words=words, where=sp.location, mine=speaker == self.PERSON)
+        sp.did(self, "said", f'"{words}" to {target}', "say")
         for p in listeners:
             how = "told" if (p.name in to or not to) else "overheard"
             self.perceive(p, f'{speaker} said "{words}"', how, speaker)
@@ -208,7 +222,7 @@ class World:
                     where="station")
         for p in list(self.people.values()):
             if p.name != speaker:
-                self.perceive(p, f'The loudspeaker: "{words}"', "heard", speaker)
+                self.perceive(p, f'The loudspeaker: "{words}"', "heard", speaker, pa=True)
 
     # ----- actions (the world checks them; returns (ok, reason)) --------------------------------
     def move(self, name, to):
@@ -228,6 +242,8 @@ class World:
         match = [n for n in self.items_at(p.location) if n.startswith(item.lower())]
         if not match:
             return False, f"there is no {item} here"
+        if p.location == "lost_property":
+            return False, "the shelves are behind the counter; Tomas has to hand it to you"
         it = match[0]
         self.items[it]["holder"], self.items[it]["at"] = name, None
         self.emit(f"{name} picks up the {it} in the {pretty(p.location)}.", where=p.location, cause="take",
@@ -244,6 +260,28 @@ class World:
         self.emit(f"{name} puts down the {it} in the {pretty(p.location)}.", where=p.location, cause="drop",
                   who=name, item=it)
         return True, f"you put down the {it}"
+
+    def hand_over(self, giver, to, item, inside):
+        """Give a bag to someone here. The rule is code: they must have told the giver what is inside."""
+        g, r = self.people[giver], self.find(to) if to.strip() else None
+        if not r or r is g or r.location != g.location:
+            return False, f"{to or 'that person'} is not here"
+        words = set(re.findall(r"[a-z]+", item.lower()))
+        match = [n for n in self.held_by(giver) + self.items_at(g.location) if words & set(n.split())]
+        if not match:
+            return False, f"there is no {item} here to hand over"
+        it = match[0]
+        proof = self.items[it].get("proof")
+        if proof:
+            told = " ".join(m["text"].lower() for m in g.memory if m["source"] == r.name and m["how"] != "seen")
+            if proof not in inside.lower():
+                return False, f"you lift the lid for a look, and that is not what is inside the {it}"
+            if proof not in told:
+                return False, f"{r.name} never told you that themselves"
+        self.items[it]["holder"], self.items[it]["at"] = r.name, None
+        self.emit(f"{giver} hands the {it} to {r.name}.", where=g.location, cause="hand_over", who=giver, item=it,
+                  to=r.name)
+        return True, f"you hand the {it} to {r.name}"
 
     # ----- the turn -----------------------------------------------------------------------------
     def tick(self):
@@ -281,6 +319,9 @@ class World:
                   boarded=[p.name for p in boarders])
 
     def close(self):
+        if self.brain:
+            self.brain.close()
         self.record("event", "world", f"The run ends at {self.clock}, turn {self.turn}.", cause="shutdown",
                     where=["station"])
+        self.closed = True
         self.log.close()
